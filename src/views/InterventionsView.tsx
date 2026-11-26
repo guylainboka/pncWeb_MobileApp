@@ -5,6 +5,8 @@ import { LIFECYCLE_STEPS } from '../data/initialData';
 export const InterventionsView: React.FC = () => {
   const {
     missions,
+    reports,
+    patrolUnits,
     selectedMissionId,
     selectMission,
     advanceMissionStep,
@@ -14,14 +16,18 @@ export const InterventionsView: React.FC = () => {
   const activeMission =
     missions.find((m) => m.id === selectedMissionId) ?? missions[0];
 
-  const [alertRef, setAlertRef] = useState('SOS-2024-000891');
-  const [team, setTeam] = useState('Unité Alpha-01');
+  const [alertRef, setAlertRef] = useState('');
+  const [team, setTeam] = useState('');
   const [sector, setSector] = useState('');
 
-  const handleCreateMission = (e: React.FormEvent) => {
+  const effectiveAlertRef = alertRef || reports[0]?.reference || '';
+  const effectiveTeam = team || patrolUnits[0]?.callsign || '';
+
+  const handleCreateMission = async (e: React.FormEvent) => {
     e.preventDefault();
-    createMission(alertRef.trim() || 'SOS-2024-000891', team, sector.trim() || 'Kinshasa');
-    setAlertRef('SOS-2024-000891');
+    if (!effectiveAlertRef.trim() || !effectiveTeam.trim() || !sector.trim()) return;
+    await createMission(effectiveAlertRef.trim(), effectiveTeam.trim(), sector.trim());
+    setAlertRef('');
     setSector('');
   };
 
@@ -39,7 +45,8 @@ export const InterventionsView: React.FC = () => {
             Interventions &amp; Suivi des missions
           </h1>
           <p className="font-body text-body-sm text-light-on-surface-variant">
-            Cycle complet d&apos;affectation, suivi terrain et compte rendu de clôture
+            Cycle complet d&apos;affectation, suivi terrain et compte rendu de clôture dans
+            Firestore
           </p>
         </div>
       </header>
@@ -66,7 +73,7 @@ export const InterventionsView: React.FC = () => {
                   <button
                     key={step}
                     type="button"
-                    onClick={() => advanceMissionStep(activeMission.id, stepNum)}
+                    onClick={() => void advanceMissionStep(activeMission.id, stepNum)}
                     className={`px-2 py-1.5 rounded-sm font-label text-label-sm text-center transition-colors ${
                       isCurrent
                         ? 'bg-light-primary-container text-light-on-primary-container'
@@ -88,7 +95,7 @@ export const InterventionsView: React.FC = () => {
           <section className="lg:col-span-8 bg-light-surface-container-lowest border border-light-outline-variant rounded-md overflow-hidden">
             <div className="px-4 py-3.5 border-b border-light-outline-variant">
               <h2 className="font-headline text-title-md text-light-on-surface">
-                Missions en cours
+                Missions enregistrées ({missions.length})
               </h2>
             </div>
             <div className="overflow-x-auto">
@@ -110,39 +117,50 @@ export const InterventionsView: React.FC = () => {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-light-outline-variant">
-                  {missions.map((m) => {
-                    const isSelected = activeMission?.id === m.id;
-                    return (
-                      <tr
-                        key={m.id}
-                        onClick={() => selectMission(m.id)}
-                        className={`cursor-pointer transition-colors ${
-                          isSelected
-                            ? 'bg-light-surface-container-low'
-                            : 'hover:bg-light-surface-container-low/50'
-                        }`}
+                  {missions.length === 0 ? (
+                    <tr>
+                      <td
+                        colSpan={4}
+                        className="px-4 py-8 text-center font-body text-body-md text-light-on-surface-variant"
                       >
-                        <td className="px-4 py-3.5 font-mono text-mono-md text-light-on-surface tabular-nums">
-                          {m.reference}
-                        </td>
-                        <td className="px-4 py-3.5 font-body text-body-md text-light-on-surface">
-                          {m.team}
-                        </td>
-                        <td className="px-4 py-3.5 font-body text-body-sm text-light-on-surface-variant">
-                          {m.sector}
-                        </td>
-                        <td className="px-4 py-3.5">
-                          <span
-                            className={`px-2.5 py-0.5 rounded-full font-label text-label-sm whitespace-nowrap ${stepBadgeClass(
-                              m.stepIndex
-                            )}`}
-                          >
-                            {m.stepLabel}
-                          </span>
-                        </td>
-                      </tr>
-                    );
-                  })}
+                        Aucune mission d&apos;intervention enregistrée dans Firestore pour le moment.
+                      </td>
+                    </tr>
+                  ) : (
+                    missions.map((m) => {
+                      const isSelected = activeMission?.id === m.id;
+                      return (
+                        <tr
+                          key={m.id}
+                          onClick={() => selectMission(m.id)}
+                          className={`cursor-pointer transition-colors ${
+                            isSelected
+                              ? 'bg-light-surface-container-low'
+                              : 'hover:bg-light-surface-container-low/50'
+                          }`}
+                        >
+                          <td className="px-4 py-3.5 font-mono text-mono-md text-light-on-surface tabular-nums">
+                            {m.reference}
+                          </td>
+                          <td className="px-4 py-3.5 font-body text-body-md text-light-on-surface">
+                            {m.team}
+                          </td>
+                          <td className="px-4 py-3.5 font-body text-body-sm text-light-on-surface-variant">
+                            {m.sector}
+                          </td>
+                          <td className="px-4 py-3.5">
+                            <span
+                              className={`px-2.5 py-0.5 rounded-full font-label text-label-sm whitespace-nowrap ${stepBadgeClass(
+                                m.stepIndex
+                              )}`}
+                            >
+                              {m.stepLabel}
+                            </span>
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
                 </tbody>
               </table>
             </div>
@@ -153,33 +171,63 @@ export const InterventionsView: React.FC = () => {
             <h2 className="font-headline text-title-md text-light-on-surface">
               Nouvelle affectation
             </h2>
-            <form onSubmit={handleCreateMission} className="flex flex-col gap-3">
+            <form onSubmit={(e) => void handleCreateMission(e)} className="flex flex-col gap-3">
               <label className="flex flex-col gap-1">
                 <span className="font-label text-label-md text-light-on-surface">
-                  Alerte associée
+                  Référence de l&apos;alerte
                 </span>
-                <input
-                  type="text"
-                  required
-                  value={alertRef}
-                  onChange={(e) => setAlertRef(e.target.value)}
-                  className="w-full min-h-10 px-3 py-2 rounded-md bg-light-surface-container-lowest border border-light-outline-variant font-mono text-mono-md text-light-on-surface"
-                />
+                {reports.length > 0 ? (
+                  <select
+                    value={effectiveAlertRef}
+                    onChange={(e) => setAlertRef(e.target.value)}
+                    className="w-full min-h-10 px-3 py-2 rounded-md bg-light-surface-container-lowest border border-light-outline-variant font-mono text-mono-md text-light-on-surface"
+                  >
+                    {reports.map((r) => (
+                      <option key={r.id} value={r.reference}>
+                        {r.reference} — {r.commune}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <input
+                    type="text"
+                    required
+                    value={alertRef}
+                    onChange={(e) => setAlertRef(e.target.value)}
+                    placeholder="Référence signalement"
+                    className="w-full min-h-10 px-3 py-2 rounded-md bg-light-surface-container-lowest border border-light-outline-variant font-mono text-mono-md text-light-on-surface"
+                  />
+                )}
               </label>
+
               <label className="flex flex-col gap-1">
                 <span className="font-label text-label-md text-light-on-surface">
-                  Équipe autorisée
+                  Équipe d&apos;intervention
                 </span>
-                <select
-                  value={team}
-                  onChange={(e) => setTeam(e.target.value)}
-                  className="w-full min-h-10 px-3 py-2 rounded-md bg-light-surface-container-lowest border border-light-outline-variant text-body-sm text-light-on-surface"
-                >
-                  <option value="Unité Alpha-01">Unité Alpha-01 (Gombe)</option>
-                  <option value="Patrouille Bravo-02">Patrouille Bravo-02 (Kintambo)</option>
-                  <option value="Brigade Charlie-03">Brigade Charlie-03 (Limete)</option>
-                </select>
+                {patrolUnits.length > 0 ? (
+                  <select
+                    value={effectiveTeam}
+                    onChange={(e) => setTeam(e.target.value)}
+                    className="w-full min-h-10 px-3 py-2 rounded-md bg-light-surface-container-lowest border border-light-outline-variant text-body-sm text-light-on-surface"
+                  >
+                    {patrolUnits.map((u) => (
+                      <option key={u.id} value={u.callsign}>
+                        {u.callsign} — {u.sector}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <input
+                    type="text"
+                    required
+                    value={team}
+                    onChange={(e) => setTeam(e.target.value)}
+                    placeholder="Indicatif unité ou chef d'équipe"
+                    className="w-full min-h-10 px-3 py-2 rounded-md bg-light-surface-container-lowest border border-light-outline-variant text-body-sm text-light-on-surface"
+                  />
+                )}
               </label>
+
               <label className="flex flex-col gap-1">
                 <span className="font-label text-label-md text-light-on-surface">Secteur</span>
                 <input
@@ -187,10 +235,11 @@ export const InterventionsView: React.FC = () => {
                   required
                   value={sector}
                   onChange={(e) => setSector(e.target.value)}
-                  placeholder="Ex. Gombe — Rond-point Forescom"
+                  placeholder="Commune / Axe / Point de repère"
                   className="w-full min-h-10 px-3 py-2 rounded-md bg-light-surface-container-lowest border border-light-outline-variant text-body-sm text-light-on-surface"
                 />
               </label>
+
               <button
                 type="submit"
                 className="w-full min-h-10 px-4 py-2 rounded-md bg-light-primary-container text-light-on-primary-container font-headline text-label-md hover:bg-light-primary transition-colors"

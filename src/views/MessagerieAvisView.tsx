@@ -4,11 +4,16 @@ import { usePnc } from '../context/PncContext';
 
 export const MessagerieAvisView: React.FC = () => {
   const { conversations, reviews, sendChatReply } = usePnc();
-  const [selectedConvId, setSelectedConvId] = useState(conversations[0]?.id ?? 'conv-guysn');
+  const [selectedConvId, setSelectedConvId] = useState('');
   const [replyText, setReplyText] = useState('');
 
   const activeConv =
     conversations.find((c) => c.id === selectedConvId) ?? conversations[0];
+
+  const avgRating =
+    reviews.length > 0
+      ? (reviews.reduce((sum, r) => sum + r.rating, 0) / reviews.length).toFixed(1)
+      : null;
 
   const handleReplySubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -25,12 +30,12 @@ export const MessagerieAvisView: React.FC = () => {
             Messagerie Citoyenne &amp; Avis
           </h1>
           <p className="font-body text-body-sm text-light-on-surface-variant">
-            Assistance en direct avec les citoyens et suivi de la satisfaction
+            Canal d&apos;assistance citoyenne et retours d&apos;expérience en temps réel
           </p>
         </div>
         <div className="flex items-center gap-3">
-          <span className="px-3 py-1.5 rounded-full bg-success-container text-on-success-container font-label text-label-md tabular-nums">
-            Note moyenne : 4,6 / 5
+          <span className="px-3 py-1.5 rounded-full bg-light-surface-container-low text-light-on-surface font-label text-label-md tabular-nums">
+            {avgRating ? `Note moyenne : ${avgRating} / 5` : 'Aucun avis enregistré'}
           </span>
         </div>
       </header>
@@ -38,7 +43,23 @@ export const MessagerieAvisView: React.FC = () => {
       <main className="p-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Left: Live Chat Console */}
         <section className="lg:col-span-7 bg-light-surface-container-lowest border border-light-outline-variant rounded-md flex flex-col overflow-hidden">
-          {activeConv && (
+          {!activeConv ? (
+            <div className="p-8 text-center flex flex-col items-center gap-2">
+              <span
+                className="material-symbols-outlined text-[32px] text-light-on-surface-variant"
+                aria-hidden="true"
+              >
+                forum
+              </span>
+              <h2 className="font-headline text-title-md text-light-on-surface">
+                Aucune conversation citoyenne active
+              </h2>
+              <p className="font-body text-body-sm text-light-on-surface-variant max-w-md">
+                Les échanges en direct apparaîtront dès qu&apos;un citoyen ouvrira un ticket
+                d&apos;assistance depuis l&apos;application mobile connectée au backend.
+              </p>
+            </div>
+          ) : (
             <>
               <div className="px-5 py-3.5 border-b border-light-outline-variant flex items-center justify-between gap-3">
                 <div className="flex items-center gap-3">
@@ -145,36 +166,42 @@ export const MessagerieAvisView: React.FC = () => {
               Avis citoyens récents
             </h2>
             <span className="font-label text-label-md text-light-on-surface-variant tabular-nums">
-              128 avis
+              {reviews.length} avis
             </span>
           </div>
 
-          <div className="flex flex-col gap-3">
-            {reviews.map((rev) => (
-              <article
-                key={rev.id}
-                className="border border-light-outline-variant rounded-md p-4 flex flex-col gap-1.5"
-              >
-                <div className="flex items-center justify-between">
-                  <span className="font-headline text-title-sm text-light-on-surface">
-                    {rev.citizen}
-                  </span>
-                  <span
-                    className={`px-2 py-0.5 rounded-full font-label text-label-sm tabular-nums ${
-                      rev.rating >= 4
-                        ? 'bg-success-container text-on-success-container'
-                        : 'bg-warning-container text-on-warning-container'
-                    }`}
-                  >
-                    {rev.rating} / 5
-                  </span>
-                </div>
-                <p className="font-body text-body-sm text-light-on-surface-variant">
-                  {rev.comment}
-                </p>
-              </article>
-            ))}
-          </div>
+          {reviews.length === 0 ? (
+            <p className="py-6 text-center font-body text-body-sm text-light-on-surface-variant border border-dashed border-light-outline-variant rounded-md">
+              Aucun avis citoyen enregistré pour le moment.
+            </p>
+          ) : (
+            <div className="flex flex-col gap-3">
+              {reviews.map((rev) => (
+                <article
+                  key={rev.id}
+                  className="border border-light-outline-variant rounded-md p-4 flex flex-col gap-1.5"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="font-headline text-title-sm text-light-on-surface">
+                      {rev.citizen}
+                    </span>
+                    <span
+                      className={`px-2 py-0.5 rounded-full font-label text-label-sm tabular-nums ${
+                        rev.rating >= 4
+                          ? 'bg-success-container text-on-success-container'
+                          : 'bg-warning-container text-on-warning-container'
+                      }`}
+                    >
+                      {rev.rating} / 5
+                    </span>
+                  </div>
+                  <p className="font-body text-body-sm text-light-on-surface-variant">
+                    {rev.comment}
+                  </p>
+                </article>
+              ))}
+            </div>
+          )}
         </section>
       </main>
     </div>

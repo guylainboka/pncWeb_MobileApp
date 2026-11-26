@@ -21,15 +21,23 @@ const NAV_ITEMS: NavItem[] = [
   { id: 'messaging', label: 'Messagerie & Avis', icon: 'forum' },
   { id: 'fines', label: 'Amendes & Statistiques', icon: 'receipt_long' },
   { id: 'map', label: 'Cartographie', icon: 'map' },
+  { id: 'referentiel', label: 'Référentiel & Import', icon: 'database' },
   { id: 'interventions', label: 'Interventions', icon: 'directions_car' },
   { id: 'agents', label: 'Gestion des agents', icon: 'badge' },
   { id: 'settings', label: 'Sécurité & Paramètres', icon: 'admin_panel_settings' },
 ];
 
 export const Sidebar: React.FC = () => {
-  const { activeScreen, navigate, reports, logout } = usePnc();
+  const { activeScreen, navigate, reports, logout, firebaseUser, activeClearance } = usePnc();
 
   const activeSosCount = reports.filter((r) => r.statusKey !== 'cloturee').length;
+  const displayName = firebaseUser?.displayName || firebaseUser?.email || 'Opérateur PNC';
+  const initials = displayName
+    .split(/\s+|@/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((p) => p[0]?.toUpperCase() ?? '')
+    .join('') || 'OP';
 
   return (
     <aside className="w-64 min-h-screen bg-brand-navy text-on-brand-navy flex flex-col justify-between shrink-0 p-4 select-none">
@@ -100,22 +108,22 @@ export const Sidebar: React.FC = () => {
       <div className="border-t border-light-primary pt-4 px-2 flex items-center justify-between gap-2">
         <div className="flex items-center gap-3 min-w-0">
           <ResilientImage
-            src={STITCH_IMAGES.avatarAgent}
-            alt="Commandant Mutombo"
-            fallbackText="CM"
+            src={firebaseUser?.photoURL ?? ''}
+            alt={displayName}
+            fallbackText={initials}
             className="w-9 h-9 rounded-full object-cover shrink-0"
           />
           <div className="min-w-0">
-            <p className="font-headline text-title-sm text-on-brand-navy truncate">Cmdt. Mutombo</p>
+            <p className="font-headline text-title-sm text-on-brand-navy truncate">{displayName}</p>
             <p className="font-body text-body-sm text-light-inverse-primary truncate">
-              Dispatching Kinshasa
+              {activeClearance.label}
             </p>
           </div>
         </div>
         <button
           type="button"
-          onClick={logout}
-          title="Déconnexion / Écran MFA"
+          onClick={() => void logout()}
+          title="Déconnexion"
           aria-label="Déconnexion"
           className="p-1.5 rounded-md text-light-inverse-primary hover:bg-light-primary hover:text-on-brand-navy transition-colors shrink-0"
         >

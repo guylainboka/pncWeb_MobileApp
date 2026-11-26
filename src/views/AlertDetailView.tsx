@@ -4,6 +4,7 @@ import { usePnc } from '../context/PncContext';
 export const AlertDetailView: React.FC = () => {
   const {
     reports,
+    patrolUnits,
     selectedAlertRef,
     navigate,
     qualifyAlert,
@@ -14,11 +15,44 @@ export const AlertDetailView: React.FC = () => {
   const alert =
     reports.find((r) => r.reference === selectedAlertRef) ?? reports[0];
 
-  const [selectedTeam, setSelectedTeam] = useState('Unité Alpha-01 (Gombe)');
+  const [selectedTeam, setSelectedTeam] = useState('');
   const [rejectReason, setRejectReason] = useState('');
   const [obsInput, setObsInput] = useState('');
 
-  if (!alert) return null;
+  if (!alert) {
+    return (
+      <div className="flex-1 min-w-0 flex flex-col">
+        <header className="bg-light-surface-container-lowest border-b border-light-outline-variant px-6 py-4 flex items-center justify-between gap-4">
+          <h1 className="font-headline text-headline-md text-light-on-surface">
+            Dossier d&apos;alerte
+          </h1>
+          <button
+            type="button"
+            onClick={() => navigate('reports')}
+            className="min-h-10 px-4 py-2 rounded-md border border-light-outline-variant text-light-on-surface font-label text-label-md hover:bg-light-surface-container-low"
+          >
+            Retour aux signalements
+          </button>
+        </header>
+        <main className="p-6">
+          <div className="bg-light-surface-container-lowest border border-dashed border-light-outline-variant rounded-md p-8 text-center flex flex-col items-center gap-3">
+            <p className="font-body text-body-md text-light-on-surface-variant">
+              Aucun signalement sélectionné ou enregistré dans Firestore.
+            </p>
+            <button
+              type="button"
+              onClick={() => navigate('reports')}
+              className="px-4 py-2 rounded-md bg-light-primary-container text-light-on-primary-container font-label text-label-md"
+            >
+              Ouvrir les signalements
+            </button>
+          </div>
+        </main>
+      </div>
+    );
+  }
+
+  const effectiveTeam = selectedTeam || patrolUnits[0]?.callsign || '';
 
   const statusBadgeStyle = () => {
     if (alert.statusKey === 'cloturee') return 'bg-success-container text-on-success-container';
@@ -37,14 +71,15 @@ export const AlertDetailView: React.FC = () => {
     setObsInput('');
   };
 
-  const handleDispatchTeam = () => {
-    qualifyAlert(
+  const handleDispatchTeam = async () => {
+    if (!effectiveTeam.trim()) return;
+    await qualifyAlert(
       alert.reference,
       'Équipe affectée',
       'encours',
-      `Mission assignée à : ${selectedTeam}`
+      `Mission assignée à : ${effectiveTeam}`
     );
-    createMission(alert.reference, selectedTeam.split(' — ')[0], alert.location);
+    await createMission(alert.reference, effectiveTeam, alert.location);
   };
 
   return (
@@ -84,7 +119,7 @@ export const AlertDetailView: React.FC = () => {
         <button
           type="button"
           onClick={() =>
-            qualifyAlert(
+            void qualifyAlert(
               alert.reference,
               'Dossier clôturé',
               'cloturee',
@@ -126,7 +161,7 @@ export const AlertDetailView: React.FC = () => {
                   Coordonnées GPS
                 </span>
                 <span className="font-mono text-mono-md text-light-on-surface tabular-nums">
-                  {alert.gps}
+                  {alert.gps || 'Non transmises'}
                 </span>
               </div>
               <div className="bg-light-surface-container-low rounded-md p-3">
@@ -134,7 +169,7 @@ export const AlertDetailView: React.FC = () => {
                   Commissariat le plus proche
                 </span>
                 <span className="font-headline text-title-sm text-light-on-surface">
-                  {alert.nearestStation}
+                  {alert.nearestStation || 'Non déterminé'}
                 </span>
               </div>
             </div>
@@ -150,7 +185,7 @@ export const AlertDetailView: React.FC = () => {
 
           <article className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-5 flex flex-col gap-4">
             <h2 className="font-headline text-title-md text-light-on-surface">
-              Preuves &amp; Pièces jointes
+              Pièces jointes &amp; Télémétrie
             </h2>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="border border-light-outline-variant rounded-md p-3.5 flex items-center gap-3">
@@ -164,7 +199,7 @@ export const AlertDetailView: React.FC = () => {
                     Capture audio ambiante
                   </p>
                   <p className="font-body text-body-sm text-light-on-surface-variant tabular-nums">
-                    {alert.audioDuration ?? '00:18 — Chiffrée E2E'}
+                    {alert.audioDuration ?? 'Aucune piste jointe'}
                   </p>
                 </div>
               </div>
@@ -176,9 +211,11 @@ export const AlertDetailView: React.FC = () => {
                 </span>
                 <div className="min-w-0">
                   <p className="font-headline text-title-sm text-light-on-surface">
-                    Balise GPS temps réel
+                    Coordonnées GPS
                   </p>
-                  <p className="font-body text-body-sm text-success">Signal actif</p>
+                  <p className="font-body text-body-sm text-light-on-surface-variant">
+                    {alert.gps ? 'Position enregistrée' : 'Saisie manuelle uniquement'}
+                  </p>
                 </div>
               </div>
             </div>
@@ -189,14 +226,20 @@ export const AlertDetailView: React.FC = () => {
               Journal d&apos;observations opérateur
             </h2>
             <div className="flex flex-col gap-2">
-              {alert.observations.map((obs) => (
-                <div key={obs.id} className="bg-light-surface-container-low rounded-md p-3">
-                  <p className="font-body text-body-sm text-light-on-surface">{obs.text}</p>
-                  <span className="font-label text-label-sm text-light-on-surface-variant tabular-nums">
-                    {obs.timestamp} — {obs.author}
-                  </span>
-                </div>
-              ))}
+              {alert.observations.length === 0 ? (
+                <p className="font-body text-body-sm text-light-on-surface-variant">
+                  Aucune observation saisie pour ce dossier.
+                </p>
+              ) : (
+                alert.observations.map((obs) => (
+                  <div key={obs.id} className="bg-light-surface-container-low rounded-md p-3">
+                    <p className="font-body text-body-sm text-light-on-surface">{obs.text}</p>
+                    <span className="font-label text-label-sm text-light-on-surface-variant tabular-nums">
+                      {obs.timestamp} — {obs.author}
+                    </span>
+                  </div>
+                ))
+              )}
             </div>
             <form onSubmit={handleObsSubmit} className="flex items-center gap-2 pt-1">
               <input
@@ -227,11 +270,11 @@ export const AlertDetailView: React.FC = () => {
               <button
                 type="button"
                 onClick={() =>
-                  qualifyAlert(
+                  void qualifyAlert(
                     alert.reference,
                     'Vérifiée par opérateur',
                     'encours',
-                    'Alerte vérifiée auprès des capteurs de la zone.'
+                    'Alerte vérifiée par le centre de contrôle.'
                   )
                 }
                 className="min-h-10 px-4 py-2 rounded-md bg-info-container text-on-info-container font-headline text-label-md hover:opacity-90 transition-opacity flex items-center justify-center gap-1.5"
@@ -244,7 +287,7 @@ export const AlertDetailView: React.FC = () => {
               <button
                 type="button"
                 onClick={() =>
-                  qualifyAlert(
+                  void qualifyAlert(
                     alert.reference,
                     'Confirmée — Intervention requise',
                     'encours',
@@ -265,26 +308,33 @@ export const AlertDetailView: React.FC = () => {
                 <span className="font-label text-label-md text-light-on-surface">
                   Affecter une équipe d&apos;intervention
                 </span>
-                <select
-                  value={selectedTeam}
-                  onChange={(e) => setSelectedTeam(e.target.value)}
-                  className="w-full min-h-10 px-3 py-2 rounded-md bg-light-surface-container-lowest border border-light-outline-variant text-body-sm text-light-on-surface"
-                >
-                  <option value="Unité Alpha-01 (Gombe)">
-                    Unité Alpha-01 — Commissariat Gombe (Disponible)
-                  </option>
-                  <option value="Patrouille Bravo-02 (Kintambo)">
-                    Patrouille Bravo-02 — Kintambo (À 6 min)
-                  </option>
-                  <option value="Brigade Motorisée Delta-04">
-                    Brigade Motorisée Delta-04 (En patrouille)
-                  </option>
-                </select>
+                {patrolUnits.length > 0 ? (
+                  <select
+                    value={effectiveTeam}
+                    onChange={(e) => setSelectedTeam(e.target.value)}
+                    className="w-full min-h-10 px-3 py-2 rounded-md bg-light-surface-container-lowest border border-light-outline-variant text-body-sm text-light-on-surface"
+                  >
+                    {patrolUnits.map((u) => (
+                      <option key={u.id} value={u.callsign}>
+                        {u.callsign} — {u.sector} ({u.status})
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <input
+                    type="text"
+                    value={selectedTeam}
+                    onChange={(e) => setSelectedTeam(e.target.value)}
+                    placeholder="Indicatif unité ou patrouille"
+                    className="w-full min-h-10 px-3 py-2 rounded-md bg-light-surface-container-lowest border border-light-outline-variant text-body-sm text-light-on-surface"
+                  />
+                )}
               </label>
               <button
                 type="button"
-                onClick={handleDispatchTeam}
-                className="w-full min-h-12 px-4 py-2.5 rounded-md bg-light-primary-container text-light-on-primary-container font-headline text-label-lg hover:bg-light-primary transition-colors flex items-center justify-center gap-2"
+                disabled={!effectiveTeam.trim()}
+                onClick={() => void handleDispatchTeam()}
+                className="w-full min-h-12 px-4 py-2.5 rounded-md bg-light-primary-container text-light-on-primary-container font-headline text-label-lg hover:bg-light-primary transition-colors flex items-center justify-center gap-2 disabled:opacity-50"
               >
                 <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
                   local_police
@@ -302,7 +352,7 @@ export const AlertDetailView: React.FC = () => {
                   type="text"
                   value={rejectReason}
                   onChange={(e) => setRejectReason(e.target.value)}
-                  placeholder="Ex. Fausse alerte confirmée par appel citoyen"
+                  placeholder="Motif de rejet ou fausse alerte..."
                   className="w-full min-h-10 px-3 py-2 rounded-md bg-light-surface-container-lowest border border-light-outline-variant text-body-sm text-light-on-surface"
                 />
               </label>
@@ -310,7 +360,7 @@ export const AlertDetailView: React.FC = () => {
                 type="button"
                 onClick={() => {
                   const reason = rejectReason.trim() || 'Motif non précisé';
-                  qualifyAlert(
+                  void qualifyAlert(
                     alert.reference,
                     'Rejetée',
                     'cloturee',
